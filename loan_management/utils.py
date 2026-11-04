@@ -19,9 +19,15 @@ def add_loan_deductions(doc, method=None):
 		_create_loan_salary_component()
 	existing = next((r for r in doc.deductions if r.salary_component == LOAN_DEDUCTION_COMPONENT), None)
 	if existing:
+		delta = flt(due_amount) - flt(existing.amount)
 		existing.amount = due_amount
 	else:
+		delta = flt(due_amount)
 		doc.append("deductions", {"salary_component": LOAN_DEDUCTION_COMPONENT, "amount": due_amount})
+	# this runs after the slip's totals are calculated, so push the change into them
+	if delta:
+		doc.total_deduction = flt(doc.total_deduction) + delta
+		doc.base_total_deduction = flt(doc.get("base_total_deduction")) + delta * flt(doc.get("exchange_rate") or 1)
 
 
 def mark_loan_repayments_paid(doc, method=None):
