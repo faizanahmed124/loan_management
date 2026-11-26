@@ -1,6 +1,10 @@
 // "Loans" tab on the Employee form — renders live HR Loan details into custom_loan_details_html
 
 frappe.ui.form.on("Employee", {
+	custom_basic_pay(frm) {
+		frm.set_value("custom_employee_bonus", flt((frm.doc.custom_basic_pay || 0) * 0.85, 2));
+	},
+
 	refresh(frm) {
 		const field = frm.fields_dict.custom_loan_details_html;
 		if (!field) return;
