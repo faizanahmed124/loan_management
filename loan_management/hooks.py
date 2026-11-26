@@ -14,13 +14,19 @@ app_license = "mit"
 required_apps = ["hrms"]
 
 after_install = "loan_management.install.after_install"
-after_migrate = "loan_management.employee_loan_tab.setup_employee_loan_tab"
+after_migrate = [
+	"loan_management.employee_loan_tab.setup_employee_loan_tab",
+	"loan_management.employee_bonus.setup_employee_bonus_fields",
+]
 
 doctype_js = {"Employee": "public/js/employee.js"}
 
 doc_events = {
 	"Employee": {
-		"validate": "loan_management.utils.set_encashment_remaining",
+		"validate": [
+			"loan_management.utils.set_encashment_remaining",
+			"loan_management.employee_bonus.set_employee_bonus",
+		],
 	},
 	"Salary Slip": {
 		"validate": "loan_management.utils.add_loan_deductions",
@@ -30,7 +36,8 @@ doc_events = {
 }
 scheduler_events = {
     "daily": [
-        "loan_management.hr_bonus_management.tasks.recalculate_bonus_daily"
+        "loan_management.hr_bonus_management.tasks.recalculate_bonus_daily",
+        "loan_management.employee_bonus.update_all_employee_bonus",
     ]
 }
 # required_apps = []
