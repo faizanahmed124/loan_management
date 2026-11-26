@@ -14,6 +14,9 @@ app_license = "mit"
 required_apps = ["hrms"]
 
 after_install = "loan_management.install.after_install"
+after_migrate = "loan_management.employee_loan_tab.setup_employee_loan_tab"
+
+doctype_js = {"Employee": "public/js/employee.js"}
 
 doc_events = {
 	"Employee": {
