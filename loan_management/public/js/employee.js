@@ -1,9 +1,10 @@
 // "Loans" tab on the Employee form — renders live HR Loan details into custom_loan_details_html
 
 frappe.ui.form.on("Employee", {
-	// Bonus = one Basic Pay per bonus year (July – June), earned per completed month
+	// Bonus (Permanent only) = one Basic Pay per bonus year (July – June), earned per completed month
 	custom_basic_pay(frm) { lm_update_bonus(frm); },
 	date_of_joining(frm) { lm_update_bonus(frm); },
+	employment_type(frm) { lm_update_bonus(frm); },
 
 	refresh(frm) {
 		const field = frm.fields_dict.custom_loan_details_html;
@@ -30,7 +31,11 @@ function lm_update_bonus(frm) {
 	if (!frm.fields_dict.custom_employee_bonus) return;
 	frappe.call({
 		method: "loan_management.employee_bonus.calculate_bonus",
-		args: { basic_pay: frm.doc.custom_basic_pay || 0, date_of_joining: frm.doc.date_of_joining || "" },
+		args: {
+			basic_pay: frm.doc.custom_basic_pay || 0,
+			date_of_joining: frm.doc.date_of_joining || "",
+			employment_type: frm.doc.employment_type || "",
+		},
 		callback(r) {
 			if (!r.message) return;
 			if (frm.fields_dict.custom_bonus_months) frm.set_value("custom_bonus_months", r.message.months);

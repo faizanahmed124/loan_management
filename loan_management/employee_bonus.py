@@ -10,6 +10,7 @@ BONUS_FIELD = "custom_employee_bonus"
 MONTHS_FIELD = "custom_bonus_months"
 BONUS_YEAR_START_MONTH = 7  # July
 MIN_SERVICE_MONTHS = 3
+ELIGIBLE_EMPLOYMENT_TYPE = "Permanent"  # Daily Wages etc. get no bonus
 
 
 def setup_employee_bonus_fields():
@@ -45,15 +46,16 @@ def setup_employee_bonus_fields():
 		frappe.clear_cache(doctype="Employee")
 
 
-def get_bonus(basic_pay, date_of_joining, as_on=None):
+def get_bonus(basic_pay, date_of_joining, employment_type=None, as_on=None):
 	"""
 	Returns (months, amount).
+	- Only Permanent employees get a bonus.
 	- Bonus year runs 1 July → 30 June.
 	- Employee needs at least 3 completed months of service to be eligible.
 	- Amount = Basic Pay × completed months this bonus year ÷ 12
 	  (counted from 1 July, or from joining if they joined during the year).
 	"""
-	if not date_of_joining or not flt(basic_pay):
+	if employment_type != ELIGIBLE_EMPLOYMENT_TYPE or not date_of_joining or not flt(basic_pay):
 		return 0, 0
 
 	as_on = getdate(as_on or today())
@@ -79,7 +81,7 @@ def set_employee_bonus(doc, method=None):
 	"""Employee validate — refresh bonus months and amount."""
 	if not doc.meta.has_field(BONUS_FIELD):
 		return
-	months, amount = get_bonus(doc.get("custom_basic_pay"), doc.date_of_joining)
+	months, amount = get_bonus(doc.get("custom_basic_pay"), doc.date_of_joining, doc.employment_type)
 	doc.set(BONUS_FIELD, amount)
 	if doc.meta.has_field(MONTHS_FIELD):
 		doc.set(MONTHS_FIELD, months)
@@ -93,10 +95,10 @@ def update_all_employee_bonus():
 	employees = frappe.get_all(
 		"Employee",
 		filters={"status": "Active"},
-		fields=["name", "custom_basic_pay", "date_of_joining", BONUS_FIELD, MONTHS_FIELD],
+		fields=["name", "custom_basic_pay", "date_of_joining", "employment_type", BONUS_FIELD, MONTHS_FIELD],
 	)
 	for emp in employees:
-		months, amount = get_bonus(emp.custom_basic_pay, emp.date_of_joining)
+		months, amount = get_bonus(emp.custom_basic_pay, emp.date_of_joining, emp.employment_type)
 		if months != emp.get(MONTHS_FIELD) or flt(amount, 2) != flt(emp.get(BONUS_FIELD), 2):
 			frappe.db.set_value(
 				"Employee", emp.name, {BONUS_FIELD: amount, MONTHS_FIELD: months}, update_modified=False
@@ -105,6 +107,6 @@ def update_all_employee_bonus():
 
 
 @frappe.whitelist()
-def calculate_bonus(basic_pay, date_of_joining):
-	months, amount = get_bonus(basic_pay, date_of_joining)
+def calculate_bonus(basic_pay, date_of_joining, employment_type=None):
+	months, amount = get_bonus(basic_pay, date_of_joining, employment_type)
 	return {"months": months, "amount": amount}
