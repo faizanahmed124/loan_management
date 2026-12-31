@@ -4,6 +4,54 @@ frappe.ui.form.on("HR Loan", {
 	refresh(frm) {
 		frm.trigger("set_indicator");
 		frm.trigger("add_buttons");
+		frm.trigger("render_source_split");
+	},
+
+	// Table under Accounting: how much of this loan is recovered from which source
+	// (Gratuity loans can also take one installment each from Leave Encashment and Bonus)
+	render_source_split(frm) {
+		frm.toggle_display("section_source_split", false);
+		if (frm.is_new()) return;
+
+		frappe.call({
+			method: "loan_management.loan_source_split.get_source_split",
+			args: { loan: frm.doc.name },
+			callback: (r) => {
+				const d = r.message || {};
+				if (!d.extra_deduction) return;
+
+				const money = (v) => format_currency(v || 0);
+				const label = { Gratuity: __("Gratuity"), Encashment: __("Leave Encashment"), Bonus: __("Bonus") };
+				const rows = (d.split || [])
+					.map(
+						(s) => `<tr>
+							<td><b>${frappe.utils.escape_html(label[s.source] || s.source)}</b></td>
+							<td class="text-right">${money(s.amount)}</td>
+							<td class="text-right">${money(s.paid)}</td>
+							<td class="text-right">${money(s.remaining)}</td>
+							<td>${frappe.utils.escape_html(s.note || "")}</td>
+						</tr>`
+					)
+					.join("");
+
+				frm.fields_dict.source_split_html.$wrapper.html(`
+					<p>${__(
+						"One installment ({0}) is also deducted from Leave Encashment and one installment from Bonus.",
+						[`<b>${money(d.installment)}</b>`]
+					)}</p>
+					<table class="table table-bordered table-sm">
+						<thead><tr>
+							<th>${__("Deducted From")}</th>
+							<th class="text-right">${__("Amount")}</th>
+							<th class="text-right">${__("Paid")}</th>
+							<th class="text-right">${__("Remaining")}</th>
+							<th>${__("Note")}</th>
+						</tr></thead>
+						<tbody>${rows}</tbody>
+					</table>`);
+				frm.toggle_display("section_source_split", true);
+			},
+		});
 	},
 
 	set_indicator(frm) {

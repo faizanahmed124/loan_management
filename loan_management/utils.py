@@ -4,7 +4,7 @@
 import frappe
 from frappe.utils import flt
 
-LOAN_DEDUCTION_COMPONENT = "Loan EMI Deduction"
+LOAN_DEDUCTION_COMPONENT = "LOAN"
 SALARY_REPAYMENT_SOURCES = ("Salary", "Gratuity")
 
 

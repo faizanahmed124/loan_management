@@ -21,7 +21,15 @@ after_migrate = [
 
 doctype_js = {"Employee": "public/js/employee.js"}
 
+app_include_js = "/assets/loan_management/js/loan_inactive_alert.js"
+
 doc_events = {
+	"HR Loan Application": {
+		"validate": "loan_management.loan_guard.validate_employee_active",
+	},
+	"HR Loan": {
+		"validate": "loan_management.loan_guard.validate_employee_active",
+	},
 	"Employee": {
 		"validate": [
 			"loan_management.utils.set_encashment_remaining",
