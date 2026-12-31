@@ -64,7 +64,7 @@ def cancel_negative_logs(loan_application=None, loan=None):
 		if flt(doc.returned_amount):
 			doc.add_comment(
 				"Info",
-				_("Loan cancelled. {0} had already been added back to the employee's Leave Encashment - please review.").format(
+				_("Loan cancelled or returned. {0} had already been added back to the employee's Leave Encashment - please review.").format(
 					frappe.bold(doc.returned_amount)
 				),
 			)

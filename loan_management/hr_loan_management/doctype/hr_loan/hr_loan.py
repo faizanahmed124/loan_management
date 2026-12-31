@@ -92,11 +92,12 @@ def make_disbursement_journal_entry(loan_doc):
 	return je.name
 
 
-def make_repayment_journal_entry(loan_name, amount, posting_date, salary_slip_name=None):
+def make_repayment_journal_entry(loan_name, amount, posting_date, salary_slip_name=None, received_account=None, remark=None):
 	loan = frappe.get_doc("HR Loan", loan_name)
-	if not loan.loan_account or not loan.payment_account:
+	received_account = received_account or loan.payment_account
+	if not loan.loan_account or not received_account:
 		return None
-	remark = f"Loan repayment — {loan_name}" + (f" via {salary_slip_name}" if salary_slip_name else "")
+	remark = remark or (f"Loan repayment — {loan_name}" + (f" via {salary_slip_name}" if salary_slip_name else ""))
 	je = frappe.new_doc("Journal Entry")
 	je.voucher_type = "Journal Entry"
 	je.company      = loan.company
@@ -105,7 +106,7 @@ def make_repayment_journal_entry(loan_name, amount, posting_date, salary_slip_na
 	je.cheque_no    = salary_slip_name or loan_name
 	je.cheque_date  = posting_date
 	je.append("accounts", {
-		"account":                    loan.payment_account,
+		"account":                    received_account,
 		"debit_in_account_currency":  flt(amount, 2),
 		"credit_in_account_currency": 0,
 	})
@@ -380,3 +381,73 @@ def cancel_loan(loan):
 	update_employee_loan_summary(doc.employee)
 
 	return doc.status
+
+
+@frappe.whitelist()
+def return_loan(loan, return_date=None, received_account=None, remarks=None):
+	"""The employee gives the outstanding balance back in cash / bank before it is deducted.
+
+	The loan is Closed (no more salary deductions) and the effect on its repayment source is reverted:
+	  Salary     - remaining installments are marked paid, nothing more is deducted from salary
+	  Gratuity   - the repaid amount is freed from Consumed Gratuity
+	  Encashment - the repaid amount is added back to the employee's Leave Encashment Remaining
+	  Bonus      - the pending Bonus deduction is dropped
+	"""
+	if not ("HR Manager" in frappe.get_roles() or "System Manager" in frappe.get_roles()):
+		frappe.throw(_("Only HR Manager can return a loan"), frappe.PermissionError)
+
+	doc = frappe.get_doc("HR Loan", loan)
+	if doc.status != "Disbursed":
+		frappe.throw(_("Only Disbursed loans can be returned"))
+
+	return_date = getdate(return_date or today())
+	if doc.disbursement_date and return_date < getdate(doc.disbursement_date):
+		frappe.throw(_("Return Date cannot be before the Disbursement Date"))
+
+	outstanding = flt(flt(doc.total_payable_amount) - flt(doc.total_amount_paid), 2)
+	if outstanding <= 0:
+		frappe.throw(_("Nothing to return: the loan balance is already zero"))
+
+	# ── Cash / bank receipt in the books ─────────────────────────────────────
+	je_name = make_repayment_journal_entry(
+		doc.name, outstanding, return_date,
+		received_account=received_account,
+		remark=_("Loan returned by employee — {0}").format(doc.name),
+	)
+	if not je_name:
+		frappe.msgprint(
+			_("Loan Account or Received-In Account is not set — Journal Entry skipped."),
+			alert=True, indicator="orange",
+		)
+
+	# ── Close the loan: unpaid installments are settled by this return ────────
+	for row in doc.repayment_schedule:
+		if not row.is_paid:
+			row.is_paid = 1
+			row.paid_on = return_date
+	doc.total_amount_paid = flt(flt(doc.total_amount_paid) + outstanding, 2)
+	doc.status = "Closed"
+	doc.returned_on = return_date
+	doc.returned_amount = outstanding
+	doc.return_journal_entry = je_name
+	doc.return_remarks = remarks
+	doc.save(ignore_permissions=True)
+
+	# ── Revert the impact on the repayment source ────────────────────────────
+	if doc.loan_source == "Gratuity":
+		from loan_management.utils import _reduce_consumed_gratuity
+		_reduce_consumed_gratuity(doc.employee, outstanding)
+	elif doc.loan_source == "Encashment":
+		_update_encashment(doc.employee, -outstanding)
+		from loan_management.negative_encashment import cancel_negative_logs
+		cancel_negative_logs(loan=doc.name)
+
+	doc.add_comment(
+		"Info",
+		_("Loan returned on {0}: {1} received ({2}). Repayment source reverted: {3}.").format(
+			frappe.utils.formatdate(return_date), frappe.bold(outstanding),
+			je_name or _("no Journal Entry"), doc.loan_source,
+		),
+	)
+	update_employee_loan_summary(doc.employee)
+	return doc.name

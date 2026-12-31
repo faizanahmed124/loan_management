@@ -54,6 +54,58 @@ frappe.ui.form.on("HR Loan", {
 		});
 	},
 
+	// Employee gives the outstanding balance back in cash: loan closes, repayment source is reverted
+	return_loan(frm) {
+		const balance = flt(frm.doc.balance_amount);
+		const effect = {
+			Salary: __("The remaining installments are marked paid, so nothing more is deducted from salary."),
+			Gratuity: __("The returned amount is freed from Consumed Gratuity and nothing more is deducted from salary."),
+			Encashment: __("The returned amount is added back to the employee's Leave Encashment Remaining."),
+			Bonus: __("The pending Bonus deduction is dropped."),
+		}[frm.doc.loan_source] || "";
+
+		const d = new frappe.ui.Dialog({
+			title: __("Return Loan"),
+			fields: [
+				{
+					fieldname: "info",
+					fieldtype: "HTML",
+					options: `<p>${__("Loan {0} ({1}) will be Closed.", [frm.doc.name, frm.doc.loan_source])}<br>${effect}</p>`,
+				},
+				{ fieldname: "return_date", fieldtype: "Date", label: __("Return Date"), default: frappe.datetime.get_today(), reqd: 1 },
+				{ fieldname: "amount", fieldtype: "Currency", label: __("Amount Returned"), default: balance, read_only: 1 },
+				{
+					fieldname: "received_account",
+					fieldtype: "Link",
+					options: "Account",
+					label: __("Received In (Cash / Bank Account)"),
+					default: frm.doc.payment_account,
+					get_query: () => ({ filters: { company: frm.doc.company, is_group: 0 } }),
+				},
+				{ fieldname: "remarks", fieldtype: "Small Text", label: __("Remarks") },
+			],
+			primary_action_label: __("Return Loan"),
+			primary_action(v) {
+				frappe.call({
+					method: "loan_management.hr_loan_management.doctype.hr_loan.hr_loan.return_loan",
+					args: {
+						loan: frm.doc.name,
+						return_date: v.return_date,
+						received_account: v.received_account,
+						remarks: v.remarks,
+					},
+					freeze: true,
+					freeze_message: __("Returning loan..."),
+					callback: () => {
+						d.hide();
+						frm.reload_doc();
+					},
+				});
+			},
+		});
+		d.show();
+	},
+
 	set_indicator(frm) {
 		const colors = { Sanctioned:"orange", Disbursed:"blue", Closed:"green", Cancelled:"red" };
 		frm.page.set_indicator(frm.doc.status, colors[frm.doc.status] || "grey");
@@ -85,6 +137,10 @@ frappe.ui.form.on("HR Loan", {
 
 		if (frm.doc.status === "Disbursed") {
 			frm.dashboard.add_indicator(__("Balance: {0}",[format_currency(frm.doc.balance_amount)]), frm.doc.balance_amount > 0 ? "orange" : "green");
+
+			if (can && flt(frm.doc.balance_amount) > 0) {
+				frm.add_custom_button(__("Return Loan"), () => frm.trigger("return_loan")).addClass("btn-primary");
+			}
 
 			if (can) {
 				frm.add_custom_button(__("Cancel Loan"), () => {
