@@ -7,6 +7,12 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, cint
 
+from loan_management.negative_encashment import (
+	cancel_negative_logs,
+	get_encashment_remaining,
+	log_negative_encashment,
+)
+
 # Loan sources that are settled in one single payment (no monthly schedule)
 LUMP_SUM_SOURCES = ("Bonus", "Encashment")
 
@@ -94,13 +100,19 @@ class HRLoanApplication(Document):
 			if not emp:
 				frappe.throw(_("Employee not found"))
 
+			# Allowed even when it exceeds the balance: Encashment Remaining goes negative
+			# (recorded in "Negative Leave Encashment" when the loan is created)
 			remaining = flt(emp.custom_remaining_amount or 0)
 			if flt(self.loan_amount) > remaining:
-				frappe.throw(
-					_("Loan Amount {0} exceeds Available Leave Encashment Balance {1}").format(
+				frappe.msgprint(
+					_("Loan Amount {0} exceeds Available Leave Encashment Balance {1}. "
+					  "Leave Encashment Remaining will become {2}.").format(
 						frappe.bold(self.loan_amount),
 						frappe.bold(remaining),
-					)
+						frappe.bold(flt(remaining - flt(self.loan_amount), 2)),
+					),
+					indicator="orange",
+					alert=True,
 				)
 
 	def calculate_repayment_periods(self):
@@ -177,7 +189,7 @@ def _update_encashment_advance(employee, amount):
 			return
 		new_advance  = flt(max(flt(emp_fields.custom_advance_amount or 0) + amount, 0), 2)
 		encashment   = flt(emp_fields.custom_encashment_amount or 0)
-		new_remaining = flt(max(encashment - new_advance, 0), 2)
+		new_remaining = flt(encashment - new_advance, 2)   # may go negative
 
 		frappe.db.set_value("Employee", employee, {
 			"custom_advance_amount":   new_advance,
@@ -236,6 +248,8 @@ def cancel_application(loan_application):
 	if doc.get("from_encashment") and loan_active:
 		_update_encashment_advance(doc.employee, -flt(doc.loan_amount))
 
+	cancel_negative_logs(loan_application=doc.name)
+
 	doc.status = "Cancelled"
 	doc.save()
 	return doc.status
@@ -275,7 +289,12 @@ def create_loan(loan_application):
 		if cint(app.get("also_deduct_from_bonus_encashment")):
 			inst = flt(app.monthly_installment_amount)
 			# Deduct one installment from encashment immediately
+			remaining_before = get_encashment_remaining(app.employee)
 			_update_encashment_advance(app.employee, inst)
+			log_negative_encashment(
+				app.employee, inst, remaining_before, loan_application=app.name, loan=loan.name,
+				note=_("One installment of a Gratuity loan deducted from Leave Encashment"),
+			)
 			# Note: Bonus deduction is stored on the loan (also_deduct_from_bonus_encashment flag)
 			# and will be processed when HR Bonus Calculation is finalized.
 			frappe.msgprint(
@@ -289,6 +308,12 @@ def create_loan(loan_application):
 
 	# ── Encashment: update advance amount ────────────────────────────────────
 	if app.get("from_encashment"):
+		remaining_before = get_encashment_remaining(app.employee)
 		_update_encashment_advance(app.employee, flt(app.loan_amount))
+		log_negative_encashment(
+			app.employee, flt(app.loan_amount), remaining_before,
+			loan_application=app.name, loan=loan.name,
+			note=_("Loan from Leave Encashment exceeded the available balance"),
+		)
 
 	return loan.name

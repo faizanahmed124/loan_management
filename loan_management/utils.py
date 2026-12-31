@@ -205,6 +205,7 @@ def set_encashment_remaining(doc, method=None):
 	"""Employee validate — keep Encashment Remaining = Leave Encashment − Advance Taken."""
 	if not doc.meta.has_field("custom_remaining_amount"):
 		return
+	# Can be negative: a loan from Leave Encashment is allowed to exceed the balance
 	doc.custom_remaining_amount = flt(
-		max(flt(doc.get("custom_encashment_amount")) - flt(doc.get("custom_advance_amount")), 0), 2
+		flt(doc.get("custom_encashment_amount")) - flt(doc.get("custom_advance_amount")), 2
 	)

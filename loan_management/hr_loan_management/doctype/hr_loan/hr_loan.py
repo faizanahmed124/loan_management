@@ -169,7 +169,7 @@ def _update_encashment(employee, amount):
 			return
 		new_advance   = flt(max(flt(emp_fields.custom_advance_amount or 0) + amount, 0), 2)
 		encashment    = flt(emp_fields.custom_encashment_amount or 0)
-		new_remaining = flt(max(encashment - new_advance, 0), 2)
+		new_remaining = flt(encashment - new_advance, 2)   # may go negative
 
 		frappe.db.set_value("Employee", employee, {
 			"custom_advance_amount":   new_advance,
@@ -190,6 +190,10 @@ def reverse_employee_balances(doc):
 
 	if doc.loan_source == "Encashment":
 		_update_encashment(doc.employee, -flt(doc.loan_amount))
+
+	# Negative Leave Encashment records of this loan are cancelled with it
+	from loan_management.negative_encashment import cancel_negative_logs
+	cancel_negative_logs(loan_application=doc.loan_application, loan=doc.name)
 
 
 def update_employee_loan_summary(employee):

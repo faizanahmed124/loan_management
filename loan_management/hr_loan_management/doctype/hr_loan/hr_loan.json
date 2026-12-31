@@ -49,7 +49,7 @@
   {"fieldname":"monthly_installment_amount","fieldtype":"Currency","label":"Monthly Installment Amount","reqd":1,"description":"Fixed amount per month. Last installment = remaining balance."},
   {"fieldname":"repayment_periods","fieldtype":"Int","label":"Repayment Periods (Months)","read_only":1,"description":"Auto-calculated"},
   {"fieldname":"rate_of_interest","fieldtype":"Percent","label":"Rate of Interest (Yearly %)"},
-  {"fieldname":"loan_source","fieldtype":"Select","label":"Repayment Source","options":"Salary\nBonus\nGratuity","default":"Salary","read_only":1,"in_list_view":1,"in_standard_filter":1},
+  {"fieldname":"loan_source","fieldtype":"Select","label":"Repayment Source","options":"Salary\nBonus\nGratuity\nEncashment","default":"Salary","read_only":1,"in_list_view":1,"in_standard_filter":1},
   {"fieldname":"section_break_1","fieldtype":"Section Break","label":"Repayment Summary"},
   {"fieldname":"monthly_repayment_amount","fieldtype":"Currency","label":"Monthly Repayment (EMI)","read_only":1},
   {"fieldname":"total_interest_payable","fieldtype":"Currency","label":"Total Interest Payable","read_only":1},
@@ -70,7 +70,9 @@
   {"fieldname":"repayment_schedule","fieldtype":"Table","label":"Repayment Schedule","options":"HR Loan Repayment Schedule"}
  ],
  "index_web_pages_for_search": 1,
- "links": [],
+ "links": [
+  {"link_doctype":"Negative Leave Encashment","link_fieldname":"loan"}
+ ],
  "module": "HR Loan Management",
  "name": "HR Loan",
  "naming_rule": "By \"Naming Series\" field",
