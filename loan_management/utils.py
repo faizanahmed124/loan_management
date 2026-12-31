@@ -206,6 +206,8 @@ def set_encashment_remaining(doc, method=None):
 	if not doc.meta.has_field("custom_remaining_amount"):
 		return
 	# Can be negative: a loan from Leave Encashment is allowed to exceed the balance
+	# Remaining = Leave Encashment - Advance Taken + Added Back (Negative Leave Encashment returns)
 	doc.custom_remaining_amount = flt(
-		flt(doc.get("custom_encashment_amount")) - flt(doc.get("custom_advance_amount")), 2
+		flt(doc.get("custom_encashment_amount")) - flt(doc.get("custom_advance_amount"))
+		+ flt(doc.get("custom_encashment_returned")), 2
 	)

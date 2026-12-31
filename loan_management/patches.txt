@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 loan_management.patches.recalculate_encashment_remaining
 loan_management.patches.fix_double_consumed_gratuity
+loan_management.patches.sync_missing_leave_encashment

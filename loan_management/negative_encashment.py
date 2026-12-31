@@ -2,15 +2,17 @@ import frappe
 from frappe import _
 from frappe.utils import flt, today
 
+from loan_management.leave_encashment_sync import RETURNED_FIELD, get_returned
+
 
 def get_encashment_remaining(employee):
-	"""Leave Encashment Amount - Encashment Advance Taken (can be negative)."""
+	"""Leave Encashment Amount - Advance Taken + Added Back (can be negative)."""
 	v = frappe.db.get_value(
 		"Employee", employee, ["custom_encashment_amount", "custom_advance_amount"], as_dict=True
 	)
 	if not v:
 		return 0
-	return flt(flt(v.custom_encashment_amount) - flt(v.custom_advance_amount), 2)
+	return flt(flt(v.custom_encashment_amount) - flt(v.custom_advance_amount) + get_returned(employee), 2)
 
 
 def log_negative_encashment(employee, amount, remaining_before, loan_application=None, loan=None, note=""):
@@ -64,7 +66,7 @@ def cancel_negative_logs(loan_application=None, loan=None):
 		if flt(doc.returned_amount):
 			doc.add_comment(
 				"Info",
-				_("Loan cancelled or returned. {0} had already been added back to the employee's Leave Encashment - please review.").format(
+				_("Loan cancelled or returned. {0} had already been added back to the employee's Encashment Remaining - please review.").format(
 					frappe.bold(doc.returned_amount)
 				),
 			)
@@ -72,25 +74,25 @@ def cancel_negative_logs(loan_application=None, loan=None):
 
 
 def add_to_employee_encashment(employee, amount, reference):
-	"""Plus `amount` into the employee's Leave Encashment Amount and refresh the remaining balance."""
+	"""Plus `amount` into the employee's Encashment REMAINING only.
+	The total Leave Encashment Amount is left alone: the amount is kept in "Encashment Added Back"."""
+	if not frappe.db.has_column("Employee", RETURNED_FIELD):
+		frappe.throw(_("Field 'Encashment Added Back' is missing on Employee. Please run bench migrate."))
+
 	v = frappe.db.get_value(
-		"Employee", employee, ["custom_encashment_amount", "custom_advance_amount"], as_dict=True
+		"Employee", employee,
+		["custom_encashment_amount", "custom_advance_amount", RETURNED_FIELD, "custom_remaining_amount"],
+		as_dict=True,
 	)
 	if not v:
 		frappe.throw(_("Employee {0} not found").format(employee))
 
-	new_encashment = flt(flt(v.custom_encashment_amount) + flt(amount), 2)
-	frappe.db.set_value(
-		"Employee",
-		employee,
-		{
-			"custom_encashment_amount": new_encashment,
-			"custom_remaining_amount": flt(new_encashment - flt(v.custom_advance_amount), 2),
-		},
-	)
+	returned = flt(flt(v.get(RETURNED_FIELD)) + flt(amount), 2)
+	remaining = flt(flt(v.custom_encashment_amount) - flt(v.custom_advance_amount) + returned, 2)
+	frappe.db.set_value("Employee", employee, {RETURNED_FIELD: returned, "custom_remaining_amount": remaining})
 	frappe.get_doc("Employee", employee).add_comment(
 		"Info",
-		_("Leave Encashment Amount +{0} (now {1}) - added back via {2}").format(
-			frappe.bold(flt(amount, 2)), frappe.bold(new_encashment), reference
+		_("Encashment Remaining {0} -> {1} (+{2} added back via {3}). Leave Encashment Amount unchanged.").format(
+			flt(v.custom_remaining_amount), frappe.bold(remaining), frappe.bold(flt(amount, 2)), reference
 		),
 	)

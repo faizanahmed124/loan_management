@@ -5,6 +5,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_months, cint, flt, getdate, today
 
+from loan_management.leave_encashment_sync import get_returned
+
 # Loan sources settled in one lump sum (no monthly repayment schedule)
 LUMP_SUM_SOURCES = ("Bonus", "Encashment")
 
@@ -170,7 +172,7 @@ def _update_encashment(employee, amount):
 			return
 		new_advance   = flt(max(flt(emp_fields.custom_advance_amount or 0) + amount, 0), 2)
 		encashment    = flt(emp_fields.custom_encashment_amount or 0)
-		new_remaining = flt(encashment - new_advance, 2)   # may go negative
+		new_remaining = flt(encashment - new_advance + get_returned(employee), 2)   # may go negative
 
 		frappe.db.set_value("Employee", employee, {
 			"custom_advance_amount":   new_advance,

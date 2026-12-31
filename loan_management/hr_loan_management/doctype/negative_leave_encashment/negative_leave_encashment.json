@@ -46,7 +46,7 @@
   {"fieldname":"negative_amount","fieldtype":"Currency","label":"Negative Amount","reqd":1,"in_list_view":1,"read_only_depends_on":"eval:!doc.__islocal","description":"Part of the deduction that went beyond the employee's Leave Encashment"},
   {"fieldname":"returned_amount","fieldtype":"Currency","label":"Added Back (Returned)","read_only":1,"in_list_view":1,"no_copy":1},
   {"fieldname":"balance_negative","fieldtype":"Currency","label":"Still Negative","read_only":1,"in_list_view":1,"no_copy":1},
-  {"fieldname":"section_returns","fieldtype":"Section Break","label":"Encashment Returns (Add Back)","description":"Every amount added here is added (plus) to the employee's Leave Encashment Amount. Saved rows are a permanent log and cannot be changed or removed."},
+  {"fieldname":"section_returns","fieldtype":"Section Break","label":"Encashment Returns (Add Back)","description":"Every amount added here is added (plus) to the employee's Encashment Remaining only. The total Leave Encashment Amount does not change. Saved rows are a permanent log and cannot be changed or removed."},
   {"fieldname":"returns","fieldtype":"Table","label":"Returns","options":"Negative Encashment Return"}
  ],
  "index_web_pages_for_search": 1,

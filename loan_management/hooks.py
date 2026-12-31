@@ -17,6 +17,7 @@ after_install = "loan_management.install.after_install"
 after_migrate = [
 	"loan_management.employee_loan_tab.setup_employee_loan_tab",
 	"loan_management.employee_bonus.setup_employee_bonus_fields",
+	"loan_management.leave_encashment_sync.setup_encashment_fields",
 ]
 
 doctype_js = {"Employee": "public/js/employee.js"}
@@ -29,6 +30,11 @@ doc_events = {
 	},
 	"HR Loan": {
 		"validate": "loan_management.loan_guard.validate_employee_active",
+	},
+	"Leave Encashment": {
+		"on_update": "loan_management.leave_encashment_sync.sync_employee_encashment",
+		"on_cancel": "loan_management.leave_encashment_sync.sync_employee_encashment",
+		"on_trash": "loan_management.leave_encashment_sync.sync_employee_encashment",
 	},
 	"Employee": {
 		"validate": [

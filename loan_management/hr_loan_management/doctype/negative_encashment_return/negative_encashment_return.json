@@ -14,7 +14,7 @@
  ],
  "fields": [
   {"fieldname":"return_date","fieldtype":"Date","label":"Date","default":"Today","reqd":1,"in_list_view":1},
-  {"fieldname":"amount","fieldtype":"Currency","label":"Amount Added","reqd":1,"in_list_view":1,"description":"Added (plus) to the employee's Leave Encashment Amount"},
+  {"fieldname":"amount","fieldtype":"Currency","label":"Amount Added","reqd":1,"in_list_view":1,"description":"Added (plus) to the employee's Encashment Remaining only (the total Leave Encashment Amount is not changed)"},
   {"fieldname":"remarks","fieldtype":"Data","label":"Remarks","in_list_view":1},
   {"fieldname":"added_by","fieldtype":"Link","label":"Added By","options":"User","read_only":1,"in_list_view":1},
   {"fieldname":"added_on","fieldtype":"Datetime","label":"Added On","read_only":1,"in_list_view":1},
