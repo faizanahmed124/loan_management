@@ -7,3 +7,4 @@
 loan_management.patches.recalculate_encashment_remaining
 loan_management.patches.fix_double_consumed_gratuity
 loan_management.patches.sync_missing_leave_encashment
+loan_management.patches.fix_employee_4710_encashment
