@@ -242,7 +242,9 @@ def cancel_application(loan_application):
 	if doc.from_gratuity and loan_active:
 		_update_consumed_gratuity(doc.employee, -flt(doc.loan_amount))
 		if cint(doc.get("also_deduct_from_bonus_encashment")):
-			installment = flt(doc.get("monthly_installment_amount") or doc.loan_amount)
+			# exactly what the loan took when it was created (the installment may have been edited since)
+			taken = flt(frappe.db.get_value("HR Loan", doc.loan, "encashment_installment_taken")) if doc.loan else 0
+			installment = taken or flt(doc.get("monthly_installment_amount") or doc.loan_amount)
 			_update_encashment_advance(doc.employee, -installment)
 
 	# ── Reverse encashment advance on cancellation ────────────────────────────
@@ -292,6 +294,7 @@ def create_loan(loan_application):
 			# Deduct one installment from encashment immediately
 			remaining_before = get_encashment_remaining(app.employee)
 			_update_encashment_advance(app.employee, inst)
+			frappe.db.set_value("HR Loan", loan.name, "encashment_installment_taken", inst)   # so cancel/delete gives back the same amount
 			log_negative_encashment(
 				app.employee, inst, remaining_before, loan_application=app.name, loan=loan.name,
 				note=_("One installment of a Gratuity loan deducted from Leave Encashment"),

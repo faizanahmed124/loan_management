@@ -183,20 +183,41 @@ def _update_encashment(employee, amount):
 		frappe.log_error(f"Encashment update failed for {employee}: {e}", "Encashment Update")
 
 
+def encashment_installment_taken(doc):
+	"""Amount this Gratuity loan took from the employee's Leave Encashment when it was created."""
+	taken = flt(doc.get("encashment_installment_taken"))
+	if taken:
+		return taken
+	# Loans created before this amount was stored: use what the application said
+	if doc.get("loan_application"):
+		app = frappe.db.get_value(
+			"HR Loan Application", doc.loan_application,
+			["also_deduct_from_bonus_encashment", "monthly_installment_amount"], as_dict=True,
+		)
+		if app and cint(app.also_deduct_from_bonus_encashment):
+			return flt(app.monthly_installment_amount)
+	return 0
+
+
 def reverse_employee_balances(doc):
 	"""Undo the Gratuity / Encashment amounts this loan consumed (on cancel or delete)."""
 	if doc.loan_source == "Gratuity":
 		deduct_gratuity(doc.employee, -flt(doc.loan_amount))
-		if cint(doc.get("also_deduct_from_bonus_encashment")):
-			installment = flt(doc.get("monthly_installment_amount") or doc.loan_amount)
+		# Give back exactly what this loan took from Leave Encashment when it was created
+		installment = encashment_installment_taken(doc)
+		if installment:
 			_update_encashment(doc.employee, -installment)
 
 	if doc.loan_source == "Encashment":
 		_update_encashment(doc.employee, -flt(doc.loan_amount))
 
-	# Negative Leave Encashment records of this loan are cancelled with it
-	from loan_management.negative_encashment import cancel_negative_logs
-	cancel_negative_logs(loan_application=doc.loan_application, loan=doc.name)
+	# Negative Leave Encashment records of this loan are cancelled with it.
+	# Secondary step: a problem here must never leave the loan half-cancelled (balances already reversed).
+	try:
+		from loan_management.negative_encashment import cancel_negative_logs
+		cancel_negative_logs(loan_application=doc.loan_application, loan=doc.name)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), f"Negative Leave Encashment cancel failed for {doc.name}")
 
 
 def update_employee_loan_summary(employee):
