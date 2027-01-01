@@ -5,6 +5,19 @@ frappe.ui.form.on("HR Loan", {
 		frm.trigger("set_indicator");
 		frm.trigger("add_buttons");
 		frm.trigger("render_source_split");
+		frm.trigger("lock_adjusted_rows");
+	},
+
+	// Installments raised from Leave Encashment are locked: only Administrator may edit them
+	lock_adjusted_rows(frm) {
+		if (frappe.session.user === "Administrator" || !frm.fields_dict.repayment_schedule) return;
+		const grid = frm.fields_dict.repayment_schedule.grid;
+		(frm.doc.repayment_schedule || []).forEach((row) => {
+			const grid_row = row.locked && grid.grid_rows_by_docname[row.name];
+			if (grid_row) {
+				["payment_date", "total_payment"].forEach((f) => grid_row.toggle_editable(f, false));
+			}
+		});
 	},
 
 	// Table under Accounting: how much of this loan is recovered from which source
@@ -172,7 +185,7 @@ let _recalc_timer = null;
 frappe.ui.form.on("HR Loan Repayment Schedule", {
 	total_payment(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
-		if (row.is_paid) return;
+		if (row.is_paid || row.locked) return;
 
 		// Debounce 800ms so user can finish typing
 		clearTimeout(_recalc_timer);

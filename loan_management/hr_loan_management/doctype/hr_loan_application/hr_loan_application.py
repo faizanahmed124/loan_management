@@ -294,7 +294,9 @@ def create_loan(loan_application):
 			# Deduct one installment from encashment immediately
 			remaining_before = get_encashment_remaining(app.employee)
 			_update_encashment_advance(app.employee, inst)
-			frappe.db.set_value("HR Loan", loan.name, "encashment_installment_taken", inst)   # so cancel/delete gives back the same amount
+			frappe.db.set_value(   # so cancel/delete gives back the same amount
+				"HR Loan", loan.name, {"encashment_installment_taken": inst, "encashment_installment_set": 1}
+			)
 			log_negative_encashment(
 				app.employee, inst, remaining_before, loan_application=app.name, loan=loan.name,
 				note=_("One installment of a Gratuity loan deducted from Leave Encashment"),

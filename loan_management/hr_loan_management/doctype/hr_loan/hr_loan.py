@@ -13,8 +13,30 @@ LUMP_SUM_SOURCES = ("Bonus", "Encashment")
 
 class HRLoan(Document):
 	def validate(self):
+		self.validate_locked_installments()
 		self.calculate_repayment_summary()
 		self.balance_amount = flt(self.total_payable_amount) - flt(self.total_amount_paid)
+
+	def validate_locked_installments(self):
+		"""An installment that was raised by moving money out of Leave Encashment is locked:
+		only Administrator may change its amount or remove it."""
+		if frappe.session.user == "Administrator" or frappe.flags.get("allow_locked_change"):
+			return
+		before = self.get_doc_before_save()
+		if not before:
+			return
+		now = {str(r.payment_date): r for r in self.repayment_schedule}
+		for old in before.repayment_schedule:
+			if not old.get("locked") or old.is_paid:
+				continue
+			row = now.get(str(old.payment_date))
+			if not row or not row.get("locked") or flt(row.total_payment) != flt(old.total_payment):
+				frappe.throw(
+					_("The installment of {0} was adjusted from Leave Encashment ({1}) and is locked. "
+					  "Only Administrator can change it.").format(
+						frappe.utils.formatdate(old.payment_date), old.get("adjustment_note") or ""
+					)
+				)
 
 	def on_trash(self):
 		if self.loan_application and frappe.db.exists("HR Loan Application", self.loan_application):
@@ -186,8 +208,8 @@ def _update_encashment(employee, amount):
 def encashment_installment_taken(doc):
 	"""Amount this Gratuity loan took from the employee's Leave Encashment when it was created."""
 	taken = flt(doc.get("encashment_installment_taken"))
-	if taken:
-		return taken
+	if taken or cint(doc.get("encashment_installment_set")):
+		return taken   # stored explicitly (can legitimately be 0 after an adjustment)
 	# Loans created before this amount was stored: use what the application said
 	if doc.get("loan_application"):
 		app = frappe.db.get_value(
@@ -273,6 +295,11 @@ def recalculate_schedule_from_row(loan, row_name, new_amount):
 		new_amount = 0
 
 	target_row = doc.repayment_schedule[target_idx]
+	if frappe.session.user != "Administrator" and not frappe.flags.get("allow_locked_change"):
+		if target_row.get("locked"):
+			frappe.throw(_("This installment was adjusted from Leave Encashment and is locked. Only Administrator can change it."))
+		if any(r.get("locked") and not r.is_paid for i, r in enumerate(doc.repayment_schedule) if i > target_idx):
+			frappe.throw(_("A later installment is locked (adjusted from Leave Encashment), so the schedule cannot be recalculated from here. Only Administrator can do that."))
 	target_row.total_payment       = flt(new_amount, 2)
 	target_row.principal_amount    = flt(new_amount, 2)
 	target_row.interest_amount     = 0
@@ -287,6 +314,7 @@ def recalculate_schedule_from_row(loan, row_name, new_amount):
 				"interest_amount": row.interest_amount, "total_payment": row.total_payment,
 				"balance_loan_amount": row.balance_loan_amount, "is_paid": row.is_paid,
 				"paid_on": row.paid_on, "salary_slip": row.salary_slip,
+				"locked": row.get("locked"), "adjustment_note": row.get("adjustment_note"),
 			})
 
 	new_rows = []
@@ -340,6 +368,7 @@ def reschedule(loan):
 			"interest_amount": r.interest_amount, "total_payment": r.total_payment,
 			"balance_loan_amount": r.balance_loan_amount, "is_paid": r.is_paid,
 			"paid_on": r.paid_on, "salary_slip": r.salary_slip,
+			"locked": r.get("locked"), "adjustment_note": r.get("adjustment_note"),
 		})
 	for r in unpaid_rows:
 		if flt(r.total_payment) > 0:
@@ -347,6 +376,7 @@ def reschedule(loan):
 				"payment_date": r.payment_date, "principal_amount": r.principal_amount,
 				"interest_amount": r.interest_amount, "total_payment": r.total_payment,
 				"balance_loan_amount": r.balance_loan_amount,
+				"locked": r.get("locked"), "adjustment_note": r.get("adjustment_note"),
 			})
 	doc.balance_amount = flt(remaining_balance, 2)
 	doc.save()
