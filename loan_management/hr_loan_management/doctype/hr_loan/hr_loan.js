@@ -15,7 +15,7 @@ frappe.ui.form.on("HR Loan", {
 		(frm.doc.repayment_schedule || []).forEach((row) => {
 			const grid_row = row.locked && grid.grid_rows_by_docname[row.name];
 			if (grid_row) {
-				["payment_date", "total_payment"].forEach((f) => grid_row.toggle_editable(f, false));
+				["payment_date", "principal_amount", "interest_amount", "total_payment"].forEach((f) => grid_row.toggle_editable(f, false));
 			}
 		});
 	},

@@ -30,7 +30,12 @@ class HRLoan(Document):
 			if not old.get("locked") or old.is_paid:
 				continue
 			row = now.get(str(old.payment_date))
-			if not row or not row.get("locked") or flt(row.total_payment) != flt(old.total_payment):
+			if (
+				not row or not row.get("locked")
+				or flt(row.total_payment) != flt(old.total_payment)
+				or flt(row.principal_amount) != flt(old.principal_amount)
+				or flt(row.interest_amount) != flt(old.interest_amount)
+			):
 				frappe.throw(
 					_("The installment of {0} was adjusted from Leave Encashment ({1}) and is locked. "
 					  "Only Administrator can change it.").format(
